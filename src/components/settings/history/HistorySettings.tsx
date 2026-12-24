@@ -37,6 +37,7 @@ import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { copyToClipboard } from "./clipboard";
+import { MeetingRecorder } from "./MeetingRecorder";
 import { SpeakerNoteDialog } from "./SpeakerNoteDialog";
 import { formatTime, speakerName, turnsToMarkdown } from "./speakerNote";
 import {
@@ -361,6 +362,7 @@ export const HistorySettings: React.FC = () => {
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
+      <MeetingRecorder onTranscribeFile={() => transcribeFile(true)} />
       <div className="space-y-2">
         <div className="px-4 flex items-center justify-between gap-4">
           <div>
@@ -373,11 +375,6 @@ export const HistorySettings: React.FC = () => {
               onClick={() => transcribeFile(false)}
               label={t("settings.history.transcribeFile")}
               icon={FilePlus}
-            />
-            <HeaderButton
-              onClick={() => transcribeFile(true)}
-              label={t("settings.history.transcribeMeeting")}
-              icon={Users}
             />
             <HeaderButton
               onClick={openRecordingsFolder}

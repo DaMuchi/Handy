@@ -9,7 +9,13 @@ import { notify } from "@/stores/noticeStore";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Input } from "../../ui/Input";
-import { formatTime, longestTurns, noteFileName, toNote } from "./speakerNote";
+import {
+  formatTime,
+  longestTurns,
+  noteDate,
+  noteFileName,
+  toNote,
+} from "./speakerNote";
 
 interface SpeakerNoteDialogProps {
   entry: HistoryEntry;
@@ -51,7 +57,7 @@ export const SpeakerNoteDialog: React.FC<SpeakerNoteDialogProps> = ({
     const title = entry.source_name
       ? entry.source_name.replace(/\.[^.]+$/, "")
       : t("settings.history.noteTitle", {
-          name: `${date.toLocaleDateString("sv")} ${date.getHours()}.${String(date.getMinutes()).padStart(2, "0")}`,
+          name: noteDate(date),
         });
     const result = await commands.exportHistoryNote(
       noteFileName(title),

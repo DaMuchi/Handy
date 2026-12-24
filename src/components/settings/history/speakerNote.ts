@@ -84,3 +84,7 @@ export const noteFileName = (title: string): string => {
     .replace(/[ .]+$/, "");
   return `${name || "note"}.md`;
 };
+
+/** A date and time that can be part of a file name, "2026-12-24 9.05". */
+export const noteDate = (date: Date) =>
+  `${date.toLocaleDateString("sv")} ${date.getHours()}.${String(date.getMinutes()).padStart(2, "0")}`;

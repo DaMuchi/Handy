@@ -761,6 +761,20 @@ impl AudioRecordingManager {
         }
     }
 
+    /// The user's microphone, for a meeting recording: a stream of its own, so
+    /// dictation keeps working meanwhile.
+    pub fn meeting_microphone_config(&self) -> RecorderConfig {
+        // The cached ID may be stale, and nothing here would notice.
+        self.invalidate_device_cache();
+        let settings = get_settings(&self.app_handle);
+        microphone_config(
+            self.resolve_microphone_device(&settings).device,
+            *self.selected_channel.lock().unwrap(),
+            self.airpods_mode.load(Ordering::Acquire),
+            480,
+        )
+    }
+
     /// Keep persisted settings and the UI aligned with a successful runtime
     /// fallback. Re-read first so recovery cannot clear a microphone the user
     /// selected concurrently while the stream was being rebuilt.

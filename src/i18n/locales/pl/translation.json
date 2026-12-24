@@ -729,7 +729,17 @@
       "saveMarkdown": "Save as Markdown",
       "noteTitle": "Meeting {{name}}",
       "noteType": "meeting",
-      "noteFailed": "Failed to save the note."
+      "noteFailed": "Failed to save the note.",
+      "meeting": "Meeting",
+      "recordMeeting": "Record Meeting",
+      "stopMeeting": "Stop and transcribe",
+      "meetingRecording": "Recording",
+      "meetingBothSources": "Microphone and computer audio",
+      "meetingMicrophoneOnly": "Microphone only. Others in a call are recorded only if your speakers play them aloud.",
+      "meetingComputerOnly": "Computer audio only. No microphone could be opened.",
+      "meetingNoSource": "No microphone or computer audio right now. Trying again...",
+      "meetingStartFailed": "The recording could not be started.",
+      "meetingStopFailed": "The recording could not be added to History."
     },
     "debug": {
       "title": "Debugowanie",

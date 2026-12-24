@@ -729,7 +729,17 @@
       "saveMarkdown": "Als Markdown speichern",
       "noteTitle": "Besprechung {{name}}",
       "noteType": "besprechung",
-      "noteFailed": "Die Notiz konnte nicht gespeichert werden."
+      "noteFailed": "Die Notiz konnte nicht gespeichert werden.",
+      "meeting": "Besprechung",
+      "recordMeeting": "Besprechung aufnehmen",
+      "stopMeeting": "Stoppen und transkribieren",
+      "meetingRecording": "Aufnahme läuft",
+      "meetingBothSources": "Mikrofon und Computerton",
+      "meetingMicrophoneOnly": "Nur Mikrofon. Andere in einem Anruf werden nur aufgenommen, wenn sie über Lautsprecher zu hören sind.",
+      "meetingComputerOnly": "Nur Computerton. Es konnte kein Mikrofon geöffnet werden.",
+      "meetingNoSource": "Im Moment weder Mikrofon noch Computerton. Neuer Versuch läuft...",
+      "meetingStartFailed": "Die Aufnahme konnte nicht gestartet werden.",
+      "meetingStopFailed": "Die Aufnahme konnte nicht in den Verlauf übernommen werden."
     },
     "debug": {
       "title": "Debug",

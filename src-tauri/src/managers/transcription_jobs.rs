@@ -152,13 +152,22 @@ impl TranscriptionJobManager {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-        let entry = match hm.save_file_entry(file_name, source_name) {
-            Ok(entry) => entry,
-            Err(e) => {
-                remove_recording(&recording);
-                return Err(e);
-            }
-        };
+        self.add_recording(file_name, source_name, by_speaker)
+            .inspect_err(|_| remove_recording(&recording))
+    }
+
+    /// Adds a recording that is already in place to History as `source_name`
+    /// and queues it.
+    pub fn add_recording(
+        &self,
+        file_name: String,
+        source_name: String,
+        by_speaker: bool,
+    ) -> Result<HistoryEntry> {
+        let entry = self
+            .app
+            .state::<Arc<HistoryManager>>()
+            .save_file_entry(file_name, source_name)?;
         info!("Queued file transcription for history entry {}", entry.id);
         self.queue(entry.id, false, by_speaker);
         Ok(entry)

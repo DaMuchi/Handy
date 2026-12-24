@@ -1043,6 +1043,36 @@ async transcribeFile(path: string, bySpeaker: boolean) : Promise<Result<HistoryE
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Records the microphone and what the computer plays until
+ * [`stop_meeting`].
+ */
+async startMeeting() : Promise<Result<MeetingStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_meeting") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Adds the recording to History as `name` and queues it to be transcribed by
+ * speaker.
+ */
+async stopMeeting(name: string) : Promise<Result<HistoryEntry, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_meeting", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The meeting being recorded, if any.
+ */
+async getMeeting() : Promise<MeetingStatus | null> {
+    return await TAURI_INVOKE("get_meeting");
+},
 async updateHistoryLimit(limit: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("update_history_limit", { limit }) };
@@ -1094,6 +1124,7 @@ async dismissOverlayNotice() : Promise<void> {
 
 export const events = __makeEvents__<{
 historyUpdatePayload: HistoryUpdatePayload,
+meetingChanged: MeetingChanged,
 noticesChanged: NoticesChanged,
 recordingStateEvent: RecordingStateEvent,
 streamPhaseEvent: StreamPhaseEvent,
@@ -1102,6 +1133,7 @@ transcriptionCompleteEvent: TranscriptionCompleteEvent,
 transcriptionJob: TranscriptionJob
 }>({
 historyUpdatePayload: "history-update-payload",
+meetingChanged: "meeting-changed",
 noticesChanged: "notices-changed",
 recordingStateEvent: "recording-state-event",
 streamPhaseEvent: "stream-phase-event",
@@ -1341,6 +1373,26 @@ export type LanguageStatus =
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
+/**
+ * Sent when a meeting recording starts, ends, or gains or loses a source.
+ */
+export type MeetingChanged = { status: MeetingStatus | null }
+/**
+ * The meeting being recorded.
+ */
+export type MeetingStatus = { 
+/**
+ * When it started, in milliseconds since the Unix epoch.
+ */
+started_at: number; 
+/**
+ * Whether the microphone is recorded.
+ */
+microphone: boolean; 
+/**
+ * Whether what the computer plays is recorded. Windows only.
+ */
+computer_audio: boolean }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
 /**
