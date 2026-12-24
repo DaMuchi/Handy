@@ -1,0 +1,25 @@
+name: "Windows Build"
+
+# The fork's own build: one unsigned Windows x64 installer. The other build
+# workflows need upstream's signing secrets.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [besprechungsmodus]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: "windows-latest"
+      target: "x86_64-pc-windows-msvc"
+      asset-prefix: "handy-besprechung"
+      upload-artifacts: true
+      sign-binaries: false

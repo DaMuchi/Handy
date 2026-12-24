@@ -718,7 +718,18 @@
       "showMore": "थप देखाउनुहोस्",
       "showLess": "कम देखाउनुहोस्",
       "dropTitle": "ट्रान्सक्राइब गर्न छोड्नुहोस्",
-      "dropDescription": "यो इतिहासमा देखिनेछ।"
+      "dropDescription": "यो इतिहासमा देखिनेछ।",
+      "transcribeMeeting": "Transcribe Meeting",
+      "separateSpeakers": "Separate speakers",
+      "speakerName": "Speaker {{number}}",
+      "saveNote": "Name speakers and save as Markdown",
+      "speakersTitle": "Who Is Speaking?",
+      "speakersDescription": "Names are optional. Each quote is the speaker's longest turn.",
+      "saveNames": "Save Names",
+      "saveMarkdown": "Save as Markdown",
+      "noteTitle": "Meeting {{name}}",
+      "noteType": "meeting",
+      "noteFailed": "Failed to save the note."
     },
     "debug": {
       "title": "डिबग",

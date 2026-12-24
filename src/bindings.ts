@@ -1001,12 +1001,43 @@ async cancelHistoryEntryTranscription(id: number) : Promise<void> {
     await TAURI_INVOKE("cancel_history_entry_transcription", { id });
 },
 /**
- * Adds an audio or video file to History and queues its transcription.
+ * Queues the entry to be transcribed again, split by speaker. Downloads the
+ * diarization model first if it's missing.
+ */
+async separateHistoryEntrySpeakers(id: number) : Promise<void> {
+    await TAURI_INVOKE("separate_history_entry_speakers", { id });
+},
+/**
+ * Stores what the user calls the entry's speakers, speaker 1 first.
+ */
+async setHistoryEntrySpeakerNames(id: number, names: string[]) : Promise<Result<HistoryEntry, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_history_entry_speaker_names", { id, names }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Asks where to save a Markdown note and writes it there. `false` if the
+ * user closed the dialog.
+ */
+async exportHistoryNote(fileName: string, contents: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_history_note", { fileName, contents }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Adds an audio or video file to History and queues its transcription, split
+ * by speaker if asked to.
  * Fails without adding anything if the file has no audio Handy can read.
  */
-async transcribeFile(path: string) : Promise<Result<HistoryEntry, string>> {
+async transcribeFile(path: string, bySpeaker: boolean) : Promise<Result<HistoryEntry, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("transcribe_file", { path }) };
+    return { status: "ok", data: await TAURI_INVOKE("transcribe_file", { path, bySpeaker }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1029,10 +1060,8 @@ async updateRecordingRetentionPeriod(period: string) : Promise<Result<null, stri
 }
 },
 /**
- * Checks if the Mac is a laptop by detecting battery presence
- * 
- * This uses pmset to check for battery information.
- * Returns true if a battery is detected (laptop), false otherwise (desktop)
+ * Stub implementation for non-macOS platforms
+ * Always returns false since laptop detection is macOS-specific
  */
 async isLaptop() : Promise<Result<boolean, string>> {
     try {
@@ -1227,7 +1256,11 @@ language: string | null;
 /**
  * How that language was chosen; `None` before it was recorded.
  */
-language_source: LanguageSource | null }
+language_source: LanguageSource | null; 
+/**
+ * The transcription split by speaker, when that was asked for.
+ */
+speakers: SpeakerTranscript | null }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation
@@ -1473,6 +1506,23 @@ export type ShortcutActivation =
 "hold_or_toggle"
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
+/**
+ * A transcription split by speaker.
+ */
+export type SpeakerTranscript = { turns: SpeakerTurn[]; 
+/**
+ * What the user calls each speaker, speaker 1 first. Empty or missing
+ * until they name them.
+ */
+names?: string[] }
+/**
+ * What one speaker says until the next one takes over.
+ */
+export type SpeakerTurn = { 
+/**
+ * 1-based, in order of first appearance.
+ */
+speaker: number; start_ms: number; end_ms: number; text: string }
 /**
  * Phase of the streaming overlay card, emitted to drive its UI state.
  */

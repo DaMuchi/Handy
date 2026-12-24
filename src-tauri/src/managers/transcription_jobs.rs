@@ -6,7 +6,7 @@ use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::cell::Cell;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +19,7 @@ use tauri_specta::Event;
 use crate::actions::process_transcription_output;
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
+use crate::managers::model::ModelManager;
 use crate::managers::transcription::{
     panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
 };
@@ -62,6 +63,8 @@ struct Jobs {
     retries: VecDeque<i64>,
     /// Entry ids of files waiting to be transcribed.
     files: VecDeque<i64>,
+    /// Waiting entries to split by speaker.
+    by_speaker: HashSet<i64>,
     running: Option<Running>,
 }
 
@@ -83,6 +86,7 @@ impl Jobs {
         let before = self.retries.len() + self.files.len();
         self.retries.retain(|&id| id != entry_id);
         self.files.retain(|&id| id != entry_id);
+        self.by_speaker.remove(&entry_id);
         self.retries.len() + self.files.len() != before
     }
 }
@@ -117,7 +121,7 @@ impl TranscriptionJobManager {
 
     /// Decodes `path` into a recording, then adds it to History and queues
     /// it. The recording exists first, so no entry is ever without audio.
-    pub fn transcribe_file(&self, path: PathBuf) -> Result<HistoryEntry> {
+    pub fn transcribe_file(&self, path: PathBuf, by_speaker: bool) -> Result<HistoryEntry> {
         // A malformed file may panic the decoder.
         let samples = catch_unwind(AssertUnwindSafe(|| decode_audio_file(&path))).unwrap_or_else(
             |payload| {
@@ -156,23 +160,36 @@ impl TranscriptionJobManager {
             }
         };
         info!("Queued file transcription for history entry {}", entry.id);
-        self.queue(entry.id, false);
+        self.queue(entry.id, false, by_speaker);
         Ok(entry)
     }
 
     /// Queues the entry to be transcribed again from its recording, ahead
-    /// of any file.
+    /// of any file. One that is split by speaker is split again.
     pub fn retry(&self, entry_id: i64) {
-        self.queue(entry_id, true);
+        let hm = self.app.state::<Arc<HistoryManager>>();
+        let by_speaker = tauri::async_runtime::block_on(hm.get_entry_by_id(entry_id))
+            .ok()
+            .flatten()
+            .is_some_and(|entry| entry.speakers.is_some());
+        self.queue(entry_id, true, by_speaker);
+    }
+
+    /// Queues the entry like [`retry`](Self::retry), split by speaker.
+    pub fn separate_speakers(&self, entry_id: i64) {
+        self.queue(entry_id, true, true);
     }
 
     /// Queues the entry to be transcribed from its recording, unless it
     /// already is.
-    fn queue(&self, entry_id: i64, retry: bool) {
+    fn queue(&self, entry_id: i64, retry: bool, by_speaker: bool) {
         {
             let mut jobs = self.lock();
             if jobs.has(entry_id) {
                 return;
+            }
+            if by_speaker {
+                jobs.by_speaker.insert(entry_id);
             }
             if retry {
                 jobs.retries.push_back(entry_id);
@@ -194,6 +211,9 @@ impl TranscriptionJobManager {
             let was_queued = jobs.unqueue(entry_id);
             if let Some(running) = jobs.running.as_ref().filter(|r| r.entry_id == entry_id) {
                 running.cancelled.store(true, Ordering::Release);
+                self.app
+                    .state::<Arc<ModelManager>>()
+                    .cancel_diarizer_download();
             }
             self.sync_job_active(&jobs);
             (was_queued, jobs.is_idle())
@@ -226,7 +246,7 @@ impl TranscriptionJobManager {
 
     fn run_jobs(&self) {
         loop {
-            let (entry_id, cancelled) = {
+            let (entry_id, by_speaker, cancelled) = {
                 let mut jobs = self.lock();
                 let entry_id = loop {
                     if let Some(entry_id) =
@@ -244,14 +264,16 @@ impl TranscriptionJobManager {
                     entry_id,
                     cancelled: Arc::clone(&cancelled),
                 });
-                (entry_id, cancelled)
+                (entry_id, jobs.by_speaker.remove(&entry_id), cancelled)
             };
             self.emit(entry_id, TranscriptionJobStatus::Running { percent: 0 });
 
             // A panic fails only this job; the rest of the loop still has to
             // run, or the model would stay held and the queue stuck.
-            let result = catch_unwind(AssertUnwindSafe(|| self.run_job(entry_id, &cancelled)))
-                .unwrap_or_else(|payload| Err(crashed(payload.as_ref())));
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                self.run_job(entry_id, by_speaker, &cancelled)
+            }))
+            .unwrap_or_else(|payload| Err(crashed(payload.as_ref())));
 
             let idle = {
                 let mut jobs = self.lock();
@@ -298,7 +320,7 @@ impl TranscriptionJobManager {
         }
     }
 
-    fn run_job(&self, entry_id: i64, cancelled: &AtomicBool) -> Result<JobEnd> {
+    fn run_job(&self, entry_id: i64, by_speaker: bool, cancelled: &AtomicBool) -> Result<JobEnd> {
         let hm = Arc::clone(&self.app.state::<Arc<HistoryManager>>());
         let tm = Arc::clone(&self.app.state::<Arc<TranscriptionManager>>());
         let entry = tauri::async_runtime::block_on(hm.get_entry_by_id(entry_id))?
@@ -315,6 +337,37 @@ impl TranscriptionJobManager {
             cancelled,
             percent: Cell::new(0),
         };
+        if by_speaker {
+            let mm = Arc::clone(&self.app.state::<Arc<ModelManager>>());
+            let Some(diarizer) = tauri::async_runtime::block_on(mm.ensure_diarizer())
+                .map_err(|e| anyhow!("Failed to download the speaker model: {e}"))?
+            else {
+                return Ok(JobEnd::Cancelled);
+            };
+            let Some((transcript, language)) =
+                tm.transcribe_by_speaker(samples, &diarizer, &control)?
+            else {
+                return Ok(JobEnd::Cancelled);
+            };
+            if transcript.turns.is_empty() {
+                return Err(anyhow!("Recording contains no speech"));
+            }
+            if cancelled.load(Ordering::Acquire) {
+                return Ok(JobEnd::Cancelled);
+            }
+            // Not post-processed: a rewritten text no longer fits the turns.
+            hm.update_transcription(
+                entry.id,
+                transcript.plain_text(),
+                None,
+                None,
+                language,
+                Some(&transcript),
+            )?;
+            return Ok(JobEnd::Finished {
+                post_process_failed: false,
+            });
+        }
         let Some(Transcription { text, language }) = tm.transcribe_in_chunks(samples, &control)?
         else {
             return Ok(JobEnd::Cancelled);
@@ -342,6 +395,7 @@ impl TranscriptionJobManager {
             processed.post_processed_text,
             processed.post_process_prompt,
             language,
+            None,
         )?;
         Ok(JobEnd::Finished {
             post_process_failed,

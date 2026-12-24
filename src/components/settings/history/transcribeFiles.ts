@@ -37,9 +37,12 @@ export const useFileReadsStore = create<{ reads: FileRead[] }>()(() => ({
 
 let nextReadId = 0;
 
-// Adds each file to History and queues it to be transcribed. Resolves to
-// how many were added.
-export const transcribeFiles = async (paths: string[]): Promise<number> => {
+// Adds each file to History and queues it to be transcribed, split by speaker
+// if asked to. Resolves to how many were added.
+export const transcribeFiles = async (
+  paths: string[],
+  bySpeaker = false,
+): Promise<number> => {
   const reads = paths.map((path) => ({
     id: nextReadId++,
     name: fileName(path),
@@ -51,11 +54,13 @@ export const transcribeFiles = async (paths: string[]): Promise<number> => {
   let added = 0;
   for (const [index, path] of paths.entries()) {
     // Its audio is read in full before it appears in History.
-    const result = await commands.transcribeFile(path).finally(() => {
-      useFileReadsStore.setState((state) => ({
-        reads: state.reads.filter((read) => read.id !== reads[index].id),
-      }));
-    });
+    const result = await commands
+      .transcribeFile(path, bySpeaker)
+      .finally(() => {
+        useFileReadsStore.setState((state) => ({
+          reads: state.reads.filter((read) => read.id !== reads[index].id),
+        }));
+      });
     if (result.status === "ok") {
       added += 1;
     } else {
@@ -73,7 +78,9 @@ export const transcribeFiles = async (paths: string[]): Promise<number> => {
 };
 
 // Asks for files to transcribe. Resolves to false if nothing was picked.
-export const pickAndTranscribeFiles = async (): Promise<boolean> => {
+export const pickAndTranscribeFiles = async (
+  bySpeaker = false,
+): Promise<boolean> => {
   const selected = await open({
     multiple: true,
     directory: false,
@@ -85,6 +92,9 @@ export const pickAndTranscribeFiles = async (): Promise<boolean> => {
     ],
   });
   if (!selected) return false;
-  await transcribeFiles(Array.isArray(selected) ? selected : [selected]);
+  await transcribeFiles(
+    Array.isArray(selected) ? selected : [selected],
+    bySpeaker,
+  );
   return true;
 };

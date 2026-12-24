@@ -718,7 +718,18 @@
       "showMore": "显示更多",
       "showLess": "收起",
       "dropTitle": "拖放到此处进行转录",
-      "dropDescription": "它会出现在历史记录中。"
+      "dropDescription": "它会出现在历史记录中。",
+      "transcribeMeeting": "Transcribe Meeting",
+      "separateSpeakers": "Separate speakers",
+      "speakerName": "Speaker {{number}}",
+      "saveNote": "Name speakers and save as Markdown",
+      "speakersTitle": "Who Is Speaking?",
+      "speakersDescription": "Names are optional. Each quote is the speaker's longest turn.",
+      "saveNames": "Save Names",
+      "saveMarkdown": "Save as Markdown",
+      "noteTitle": "Meeting {{name}}",
+      "noteType": "meeting",
+      "noteFailed": "Failed to save the note."
     },
     "debug": {
       "title": "调试",

@@ -27,6 +27,7 @@ mod secure_input;
 mod settings;
 mod shortcut;
 mod signal_handle;
+mod speakers;
 mod system_languages;
 mod transcription_coordinator;
 mod transcription_hook;
@@ -600,6 +601,10 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
     let load_ms = load_start.elapsed().as_millis() as u64;
     let bound_backend = tm.current_backend();
 
+    if args.speakers {
+        return run_headless_speakers(app, samples);
+    }
+
     let runs = args.repeat.unwrap_or(1).max(1);
     let mut times_ms: Vec<u64> = Vec::new();
     let mut text = String::new();
@@ -659,6 +664,35 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
         println!("text: {}", text);
     }
     0
+}
+
+/// `--transcribe-file --speakers`: prints the speaker turns as JSON.
+fn run_headless_speakers(app: &AppHandle, samples: Vec<f32>) -> i32 {
+    struct RunThrough;
+    impl managers::transcription::ChunkControl for RunThrough {
+        fn proceed(&self) -> bool {
+            true
+        }
+        fn progress(&self, _done: usize, _total: usize) {}
+    }
+
+    let result = tauri::async_runtime::block_on(app.state::<Arc<ModelManager>>().ensure_diarizer())
+        .and_then(|path| path.ok_or_else(|| anyhow::anyhow!("download cancelled")))
+        .and_then(|path| {
+            app.state::<Arc<TranscriptionManager>>()
+                .transcribe_by_speaker(samples, &path, &RunThrough)
+        });
+    match result {
+        Ok(Some((transcript, _))) => {
+            println!("{}", serde_json::json!(transcript));
+            0
+        }
+        Ok(None) => 1,
+        Err(e) => {
+            eprintln!("error: transcribe failed: {}", e);
+            1
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -817,6 +851,9 @@ pub fn run(cli_args: CliArgs) {
             commands::history::delete_history_entry,
             commands::history::retry_history_entry_transcription,
             commands::history::cancel_history_entry_transcription,
+            commands::history::separate_history_entry_speakers,
+            commands::history::set_history_entry_speaker_names,
+            commands::history::export_history_note,
             commands::history::transcribe_file,
             commands::history::update_history_limit,
             commands::history::update_recording_retention_period,

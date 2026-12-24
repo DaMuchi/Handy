@@ -371,6 +371,46 @@ pub static LANGUAGE_DETECTOR: Lazy<Option<LanguageDetectorFile>> = Lazy::new(|| 
     })
 });
 
+/// Catalog id of the model that tells speakers apart. Up to 8 speakers.
+const DIARIZER: &str = "Nemotron-3-Diarization";
+
+/// The diarization model's file, at the package's default quant.
+pub struct DiarizerFile {
+    pub repo_id: String,
+    pub revision: String,
+    pub filename: String,
+    pub size_bytes: u64,
+    sha256: String,
+}
+
+pub static DIARIZER_FILE: Lazy<Option<DiarizerFile>> = Lazy::new(|| {
+    let model = ROOT
+        .models
+        .iter()
+        .find(|m| m.id == DIARIZER && m.role == "diarize")?;
+    let file = model.default_file()?;
+    Some(DiarizerFile {
+        repo_id: model.repository.clone(),
+        revision: model.revision.clone(),
+        filename: file.filename.clone(),
+        size_bytes: file.size,
+        sha256: file.sha256.clone(),
+    })
+});
+
+/// Ordered mirror URLs for the diarization model's file.
+pub fn diarizer_mirrors() -> Vec<MirrorFile> {
+    DIARIZER_FILE.as_ref().map_or_else(Vec::new, |d| {
+        mirror_files(
+            &d.repo_id,
+            &d.revision,
+            &d.filename,
+            &d.sha256,
+            d.size_bytes,
+        )
+    })
+}
+
 /// A mirror copy of a catalog model's file, with the expected content hash for
 /// end-to-end verification. Mirrors are untrusted bit-pipes: the sha256 here
 /// (from the catalog compiled into the binary) is the trust anchor.
@@ -509,6 +549,13 @@ mod tests {
         assert!(detector.filename.ends_with(".gguf"));
         assert!(detector.labels.iter().any(|l| l == "en"));
         assert!(detector.labels.iter().any(|l| l == "iw"));
+    }
+
+    #[test]
+    fn has_the_diarizer() {
+        let diarizer = DIARIZER_FILE.as_ref().expect("catalog has the diarizer");
+        assert!(diarizer.filename.ends_with(".gguf"));
+        assert!(!diarizer_mirrors().is_empty());
     }
 
     #[test]

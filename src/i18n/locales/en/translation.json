@@ -718,7 +718,18 @@
       "showMore": "Show more",
       "showLess": "Show less",
       "dropTitle": "Drop to transcribe",
-      "dropDescription": "It'll show up in History."
+      "dropDescription": "It'll show up in History.",
+      "transcribeMeeting": "Transcribe Meeting",
+      "separateSpeakers": "Separate speakers",
+      "speakerName": "Speaker {{number}}",
+      "saveNote": "Name speakers and save as Markdown",
+      "speakersTitle": "Who Is Speaking?",
+      "speakersDescription": "Names are optional. Each quote is the speaker's longest turn.",
+      "saveNames": "Save Names",
+      "saveMarkdown": "Save as Markdown",
+      "noteTitle": "Meeting {{name}}",
+      "noteType": "meeting",
+      "noteFailed": "Failed to save the note."
     },
     "debug": {
       "title": "Debug",

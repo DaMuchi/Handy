@@ -11,6 +11,7 @@ use tauri::AppHandle;
 use tauri_specta::Event;
 
 use crate::language_detection::{LanguageDecision, LanguageSource};
+use crate::speakers::SpeakerTranscript;
 
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
@@ -37,12 +38,12 @@ static MIGRATIONS: &[M] = &[
 
 /// Nullable columns added outside [`MIGRATIONS`]; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source"];
+const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source", "speakers"];
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source";
+    language_source, speakers";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -81,6 +82,8 @@ pub struct HistoryEntry {
     pub language: Option<String>,
     /// How that language was chosen; `None` before it was recorded.
     pub language_source: Option<LanguageSource>,
+    /// The transcription split by speaker, when that was asked for.
+    pub speakers: Option<SpeakerTranscript>,
 }
 
 pub struct HistoryManager {
@@ -272,6 +275,9 @@ impl HistoryManager {
                 .get::<_, Option<String>>("language_source")?
                 .as_deref()
                 .and_then(LanguageSource::parse),
+            speakers: row
+                .get::<_, Option<String>>("speakers")?
+                .and_then(|json| serde_json::from_str(&json).ok()),
         })
     }
 
@@ -304,6 +310,7 @@ impl HistoryManager {
             source_name: None,
             language,
             language_source,
+            speakers: None,
         })?;
 
         self.cleanup_old_entries()?;
@@ -328,6 +335,7 @@ impl HistoryManager {
             source_name: Some(source_name),
             language: None,
             language_source: None,
+            speakers: None,
         })
     }
 
@@ -381,6 +389,7 @@ impl HistoryManager {
     }
 
     /// Update an existing history entry with new transcription results (used by retry).
+    /// `speakers` replaces the entry's split by speaker, or drops it.
     pub fn update_transcription(
         &self,
         id: i64,
@@ -388,8 +397,10 @@ impl HistoryManager {
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
         language: Option<LanguageDecision>,
+        speakers: Option<&SpeakerTranscript>,
     ) -> Result<HistoryEntry> {
         let (language, language_source) = split_language(language);
+        let speakers = speakers.map(serde_json::to_string).transpose()?;
         let conn = self.get_connection()?;
         let updated = conn.execute(
             "UPDATE transcription_history
@@ -397,14 +408,16 @@ impl HistoryManager {
                  post_processed_text = ?2,
                  post_process_prompt = ?3,
                  language = ?4,
-                 language_source = ?5
-             WHERE id = ?6",
+                 language_source = ?5,
+                 speakers = ?6
+             WHERE id = ?7",
             params![
                 transcription_text,
                 post_processed_text,
                 post_process_prompt,
                 language,
                 language_source.map(LanguageSource::as_str),
+                speakers,
                 id
             ],
         )?;
@@ -413,14 +426,35 @@ impl HistoryManager {
             return Err(anyhow!("History entry {} not found", id));
         }
 
-        let entry = conn.query_row(
+        debug!("Updated transcription for history entry {}", id);
+        self.announce_update(&conn, id)
+    }
+
+    /// Stores what the user calls the entry's speakers, speaker 1 first.
+    pub fn set_speaker_names(&self, id: i64, names: Vec<String>) -> Result<HistoryEntry> {
+        let conn = self.get_connection()?;
+        let mut speakers = Self::get_entry(&conn, id)?
+            .speakers
+            .ok_or_else(|| anyhow!("History entry {} isn't split by speaker", id))?;
+        speakers.names = names;
+        conn.execute(
+            "UPDATE transcription_history SET speakers = ?1 WHERE id = ?2",
+            params![serde_json::to_string(&speakers)?, id],
+        )?;
+        self.announce_update(&conn, id)
+    }
+
+    fn get_entry(conn: &Connection, id: i64) -> Result<HistoryEntry> {
+        Ok(conn.query_row(
             &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
             params![id],
             Self::map_history_entry,
-        )?;
+        )?)
+    }
 
-        debug!("Updated transcription for history entry {}", id);
-
+    /// Reads the changed entry back and tells the frontend.
+    fn announce_update(&self, conn: &Connection, id: i64) -> Result<HistoryEntry> {
+        let entry = Self::get_entry(conn, id)?;
         if let Err(e) = (HistoryUpdatePayload::Updated {
             entry: entry.clone(),
         })
@@ -428,7 +462,6 @@ impl HistoryManager {
         {
             error!("Failed to emit history-updated event: {}", e);
         }
-
         Ok(entry)
     }
 
@@ -750,7 +783,8 @@ mod tests {
                 post_process_requested BOOLEAN NOT NULL DEFAULT 0,
                 source_name TEXT,
                 language TEXT,
-                language_source TEXT
+                language_source TEXT,
+                speakers TEXT
             );",
         )
         .expect("create transcription_history table");
@@ -840,6 +874,24 @@ mod tests {
         assert_eq!(entry.language.as_deref(), Some("de"));
         assert_eq!(entry.language_source, Some(LanguageSource::Detected));
         assert_eq!(latest("from_the_future").language_source, None);
+    }
+
+    #[test]
+    fn reads_the_speakers_and_ignores_what_it_cannot_parse() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "hallo", None);
+        let read = |json: &str| {
+            conn.execute("UPDATE transcription_history SET speakers = ?1", [json])
+                .expect("set speakers");
+            HistoryManager::get_entry(&conn, 1)
+                .expect("read entry")
+                .speakers
+        };
+        let speakers = read(r#"{"turns":[{"speaker":1,"start_ms":0,"end_ms":5,"text":"hallo"}]}"#)
+            .expect("speakers");
+        assert_eq!(speakers.plain_text(), "hallo");
+        assert!(speakers.names.is_empty());
+        assert_eq!(read("from the future"), None);
     }
 
     #[test]

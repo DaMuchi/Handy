@@ -1,5 +1,12 @@
 # Handy
 
+> **This is a fork of [cjpais/Handy](https://github.com/cjpais/Handy) with a meeting mode.**
+> In History, _Transcribe meeting_ splits a recording by who speaks, and the
+> result can be saved as a Markdown note with speaker names and times. On
+> Windows it installs next to Handy as _Handy Besprechung_, with its own
+> settings and history, and it doesn't update itself. The _Windows Build_
+> workflow builds an unsigned installer.
+
 [![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/invite/WVBeWsNXK4)
 
 **A free, open source, and extensible speech-to-text application that works completely offline.**

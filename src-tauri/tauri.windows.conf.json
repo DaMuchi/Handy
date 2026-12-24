@@ -1,8 +1,15 @@
 {
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Handy Besprechung",
+  "identifier": "com.damuchi.handy",
   "bundle": {
     "resources": {
       "resources": "resources",
       "transcribe-libs": "."
+    },
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "signCommand": null
     }
   }
 }

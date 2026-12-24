@@ -528,6 +528,9 @@ fn local_caps(probe: &CapabilityProbe) -> LocalCaps {
 /// progress, completion and cancellation, like a model's.
 pub const LANGUAGE_DETECTOR_ID: &str = "language-detector";
 
+/// Like [`LANGUAGE_DETECTOR_ID`], for the model that tells speakers apart.
+pub const DIARIZER_ID: &str = "speaker-diarizer";
+
 /// Where one file's download progress is reported: under `model_id`, its bytes
 /// counted from `offset`, out of `total` (default: `offset` + the file's own
 /// size). Lets two files (the language detector, then a model) fill one bar.
@@ -1563,12 +1566,16 @@ impl ModelManager {
                 continue;
             };
 
-            // Skip predefined model files, and the language detector (a mirror
-            // download lands here), which isn't a transcription model.
+            // Skip predefined model files, and the language detector and the
+            // diarizer (mirror downloads land here), which aren't transcription
+            // models.
             if predefined_filenames.contains(&filename)
                 || crate::catalog::LANGUAGE_DETECTOR
                     .as_ref()
                     .is_some_and(|detector| detector.filename == filename)
+                || crate::catalog::DIARIZER_FILE
+                    .as_ref()
+                    .is_some_and(|diarizer| diarizer.filename == filename)
             {
                 continue;
             }
@@ -1984,6 +1991,57 @@ impl ModelManager {
             progress,
         };
         self.fetch_hf_file(&transfer, cancel_token).await
+    }
+
+    /// The diarization model's file, downloading it first if it isn't on disk.
+    /// Tracked and cancelled under [`DIARIZER_ID`] like a model; `None` if
+    /// cancelled. Only the transcription job thread calls this, so there is
+    /// never a second transfer.
+    pub async fn ensure_diarizer(&self) -> Result<Option<PathBuf>> {
+        if let Some(path) = self.diarizer_path() {
+            return Ok(Some(path));
+        }
+        let diarizer = crate::catalog::DIARIZER_FILE
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("The catalog has no diarization model"))?;
+        let cancel_token = CancellationToken::new();
+        self.cancel_flags
+            .lock()
+            .unwrap()
+            .insert(DIARIZER_ID.to_string(), cancel_token.clone());
+        let fetched = self
+            .fetch_hf_file(
+                &FileTransfer {
+                    label: "the diarization model",
+                    repo_id: &diarizer.repo_id,
+                    revision: &diarizer.revision,
+                    filename: &diarizer.filename,
+                    mirrors: crate::catalog::diarizer_mirrors(),
+                    progress: ProgressTarget::own(DIARIZER_ID),
+                },
+                &cancel_token,
+            )
+            .await;
+        self.cancel_flags.lock().unwrap().remove(DIARIZER_ID);
+        let event = match &fetched {
+            Ok(true) => "model-download-complete",
+            // The job reports a failure itself; this only ends the progress.
+            _ => "model-download-cancelled",
+        };
+        let _ = self.app_handle.emit(event, DIARIZER_ID);
+        if !fetched? {
+            return Ok(None);
+        }
+        self.diarizer_path()
+            .map(Some)
+            .ok_or_else(|| anyhow::anyhow!("The diarization model is missing after its download"))
+    }
+
+    /// Stops a running [`ensure_diarizer`](Self::ensure_diarizer) download.
+    pub fn cancel_diarizer_download(&self) {
+        if let Some(token) = self.cancel_flags.lock().unwrap().get(DIARIZER_ID) {
+            token.cancel();
+        }
     }
 
     /// Fetch one file from Hugging Face into the shared cache, retrying, then
@@ -2577,6 +2635,15 @@ impl ModelManager {
         })
     }
 
+    /// The diarization model's file, when it is fully on disk.
+    pub fn diarizer_path(&self) -> Option<PathBuf> {
+        let diarizer = crate::catalog::DIARIZER_FILE.as_ref()?;
+        hf_cached_path(&diarizer.repo_id, &diarizer.revision, &diarizer.filename).or_else(|| {
+            let local = self.models_dir.join(&diarizer.filename);
+            local.is_file().then_some(local)
+        })
+    }
+
     pub fn cancel_download(&self, model_id: &str) -> Result<()> {
         debug!("ModelManager: cancel_download called for: {}", model_id);
 
@@ -3138,10 +3205,12 @@ mod tests {
     }
 
     #[test]
-    fn a_mirrored_language_detector_is_not_a_custom_model() {
+    fn a_mirrored_helper_model_is_not_a_custom_model() {
         let temp_dir = TempDir::new().unwrap();
         let detector = crate::catalog::LANGUAGE_DETECTOR.as_ref().unwrap();
         fs::write(temp_dir.path().join(&detector.filename), b"gguf").unwrap();
+        let diarizer = crate::catalog::DIARIZER_FILE.as_ref().unwrap();
+        fs::write(temp_dir.path().join(&diarizer.filename), b"gguf").unwrap();
 
         let mut models = HashMap::new();
         ModelManager::discover_custom_transcribe_models(temp_dir.path(), &mut models).unwrap();

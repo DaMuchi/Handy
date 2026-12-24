@@ -1465,15 +1465,23 @@ fn self_update_possible() -> bool {
     true
 }
 
+/// Whether `plugins.updater` points at releases of this fork.
+const HAS_UPDATE_FEED: bool = false;
+
 /// Update checks are forced off (without touching the persisted setting) when
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
-/// cannot install its own update (see `linux_self_update_possible`).
+/// cannot install its own update (see `linux_self_update_possible`). In this
+/// fork they are always off: the update feed is upstream's, and installing from
+/// it would replace the fork with a Handy that has no speaker separation.
 pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
-    *IS_UPDATER_DISABLED
-        .get_or_init(|| utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible())
+    *IS_UPDATER_DISABLED.get_or_init(|| {
+        !HAS_UPDATE_FEED
+            || utils::env_flag_enabled("HANDY_DISABLE_UPDATER")
+            || !self_update_possible()
+    })
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`

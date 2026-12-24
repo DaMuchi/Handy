@@ -5,6 +5,7 @@ use crate::managers::{
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
 #[specta::specta]
@@ -78,19 +79,70 @@ pub fn cancel_history_entry_transcription(jobs: State<'_, Arc<TranscriptionJobMa
     jobs.cancel(id);
 }
 
-/// Adds an audio or video file to History and queues its transcription.
+/// Queues the entry to be transcribed again, split by speaker. Downloads the
+/// diarization model first if it's missing.
+#[tauri::command]
+#[specta::specta]
+pub fn separate_history_entry_speakers(jobs: State<'_, Arc<TranscriptionJobManager>>, id: i64) {
+    jobs.separate_speakers(id);
+}
+
+/// Stores what the user calls the entry's speakers, speaker 1 first.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_history_entry_speaker_names(
+    history_manager: State<'_, Arc<HistoryManager>>,
+    id: i64,
+    names: Vec<String>,
+) -> Result<HistoryEntry, String> {
+    history_manager
+        .set_speaker_names(id, names)
+        .map_err(|e| e.to_string())
+}
+
+/// Asks where to save a Markdown note and writes it there. `false` if the
+/// user closed the dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_history_note(
+    app: AppHandle,
+    file_name: String,
+    contents: String,
+) -> Result<bool, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Markdown", &["md"])
+        .set_file_name(file_name)
+        .save_file(move |path| {
+            let _ = tx.send(path);
+        });
+    let Some(path) = rx.await.map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, contents)
+        .map_err(|e| format!("Failed to write {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+/// Adds an audio or video file to History and queues its transcription, split
+/// by speaker if asked to.
 /// Fails without adding anything if the file has no audio Handy can read.
 #[tauri::command]
 #[specta::specta]
 pub async fn transcribe_file(
     jobs: State<'_, Arc<TranscriptionJobManager>>,
     path: String,
+    by_speaker: bool,
 ) -> Result<HistoryEntry, String> {
     let jobs = Arc::clone(&jobs);
-    tauri::async_runtime::spawn_blocking(move || jobs.transcribe_file(PathBuf::from(path)))
-        .await
-        .map_err(|e| format!("Failed to read the file: {}", e))?
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        jobs.transcribe_file(PathBuf::from(path), by_speaker)
+    })
+    .await
+    .map_err(|e| format!("Failed to read the file: {}", e))?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

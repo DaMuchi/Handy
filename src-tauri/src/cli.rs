@@ -38,6 +38,11 @@ pub struct CliArgs {
     #[arg(short = 'f', long, value_name = "WAV")]
     pub transcribe_file: Option<PathBuf>,
 
+    /// Split --transcribe-file by speaker and print the turns as JSON.
+    /// Downloads the diarization model if it isn't installed.
+    #[arg(long, requires = "transcribe_file")]
+    pub speakers: bool,
+
     /// Model id to load for --transcribe-file (default: the selected model).
     #[arg(long)]
     pub model: Option<String>,

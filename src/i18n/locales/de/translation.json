@@ -718,7 +718,18 @@
       "showMore": "Mehr anzeigen",
       "showLess": "Weniger anzeigen",
       "dropTitle": "Zum Transkribieren ablegen",
-      "dropDescription": "Es erscheint im Verlauf."
+      "dropDescription": "Es erscheint im Verlauf.",
+      "transcribeMeeting": "Besprechung transkribieren",
+      "separateSpeakers": "Sprecher trennen",
+      "speakerName": "Sprecher {{number}}",
+      "saveNote": "Sprecher benennen und als Markdown speichern",
+      "speakersTitle": "Wer spricht?",
+      "speakersDescription": "Namen sind freiwillig. Das Zitat ist jeweils der längste Beitrag.",
+      "saveNames": "Namen speichern",
+      "saveMarkdown": "Als Markdown speichern",
+      "noteTitle": "Besprechung {{name}}",
+      "noteType": "besprechung",
+      "noteFailed": "Die Notiz konnte nicht gespeichert werden."
     },
     "debug": {
       "title": "Debug",

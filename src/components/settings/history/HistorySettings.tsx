@@ -12,10 +12,12 @@ import {
   Copy,
   FileAudio,
   FilePlus,
+  FileDown,
   FolderOpen,
   RotateCcw,
   Star,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,8 @@ import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { copyToClipboard } from "./clipboard";
+import { SpeakerNoteDialog } from "./SpeakerNoteDialog";
+import { formatTime, speakerName, turnsToMarkdown } from "./speakerNote";
 import {
   pickAndTranscribeFiles,
   useFileReadsStore,
@@ -283,9 +287,9 @@ export const HistorySettings: React.FC = () => {
     }
   };
 
-  const transcribeFile = async () => {
+  const transcribeFile = async (bySpeaker: boolean) => {
     try {
-      await pickAndTranscribeFiles();
+      await pickAndTranscribeFiles(bySpeaker);
     } catch (error) {
       console.error("Failed to pick a file to transcribe:", error);
       notify({ title: t("settings.history.transcribeFailed") });
@@ -331,11 +335,20 @@ export const HistorySettings: React.FC = () => {
                 entry={entry}
                 job={jobs[entry.id]}
                 onToggleSaved={() => toggleSaved(entry.id)}
-                onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onCopyText={() =>
+                  copyToClipboard(
+                    entry.speakers
+                      ? turnsToMarkdown(entry.speakers, (number) =>
+                          t("settings.history.speakerName", { number }),
+                        )
+                      : entry.transcription_text,
+                  )
+                }
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
                 cancelTranscription={commands.cancelHistoryEntryTranscription}
+                separateSpeakers={commands.separateHistoryEntrySpeakers}
               />
             ))}
           </div>
@@ -349,7 +362,7 @@ export const HistorySettings: React.FC = () => {
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
       <div className="space-y-2">
-        <div className="px-4 flex items-center justify-between">
+        <div className="px-4 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-xs font-medium text-ink-3 uppercase tracking-wide">
               {t("settings.history.title")}
@@ -357,9 +370,14 @@ export const HistorySettings: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <HeaderButton
-              onClick={transcribeFile}
+              onClick={() => transcribeFile(false)}
               label={t("settings.history.transcribeFile")}
               icon={FilePlus}
+            />
+            <HeaderButton
+              onClick={() => transcribeFile(true)}
+              label={t("settings.history.transcribeMeeting")}
+              icon={Users}
             />
             <HeaderButton
               onClick={openRecordingsFolder}
@@ -385,6 +403,7 @@ interface HistoryEntryProps {
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
+  separateSpeakers: (id: number) => Promise<void>;
 }
 
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
@@ -396,6 +415,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   deleteAudio,
   retryTranscription,
   cancelTranscription,
+  separateSpeakers,
 }) => {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
@@ -403,6 +423,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [cancelling, setCancelling] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  const [namingSpeakers, setNamingSpeakers] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
@@ -491,6 +512,23 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               <Copy width={16} height={16} />
             )}
           </IconButton>
+          {entry.speakers ? (
+            <IconButton
+              onClick={() => setNamingSpeakers(true)}
+              disabled={retrying}
+              title={t("settings.history.saveNote")}
+            >
+              <FileDown width={16} height={16} />
+            </IconButton>
+          ) : (
+            <IconButton
+              onClick={() => separateSpeakers(entry.id)}
+              disabled={retrying}
+              title={t("settings.history.separateSpeakers")}
+            >
+              <Users width={16} height={16} />
+            </IconButton>
+          )}
           <IconButton
             onClick={onToggleSaved}
             active={entry.saved}
@@ -561,7 +599,26 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {retrying
             ? progressText
             : hasTranscription
-              ? entry.transcription_text
+              ? entry.speakers
+                ? entry.speakers.turns.map((turn, index) => (
+                    <React.Fragment key={index}>
+                      {index > 0 && "\n\n"}
+                      <span className="not-italic font-medium">
+                        {speakerName(
+                          entry.speakers?.names ?? [],
+                          turn.speaker,
+                          (number) =>
+                            t("settings.history.speakerName", { number }),
+                        )}
+                      </span>{" "}
+                      <span className="not-italic text-xs text-ink-3">
+                        {formatTime(turn.start_ms)}
+                      </span>
+                      {"\n"}
+                      {turn.text}
+                    </React.Fragment>
+                  ))
+                : entry.transcription_text
               : entry.source_name
                 ? // Cancelled, interrupted by a quit, or failed.
                   t("settings.history.notTranscribed")
@@ -581,6 +638,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       </div>
 
       <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      {namingSpeakers && entry.speakers && (
+        <SpeakerNoteDialog
+          entry={entry}
+          transcript={entry.speakers}
+          onClose={() => setNamingSpeakers(false)}
+        />
+      )}
     </div>
   );
 };
