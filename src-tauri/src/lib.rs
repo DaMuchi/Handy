@@ -28,6 +28,7 @@ mod settings;
 mod shortcut;
 mod signal_handle;
 mod speakers;
+mod summary;
 mod system_languages;
 mod transcription_coordinator;
 mod transcription_hook;
@@ -223,6 +224,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(history_manager.clone());
     app_handle.manage(tray::TrayState::new());
     app_handle.manage(TranscriptionJobManager::new(app_handle));
+    app_handle.manage(Arc::new(summary::Summaries::default()));
     let meeting_manager = MeetingManager::new(app_handle);
     app_handle.manage(Arc::clone(&meeting_manager));
     meeting_manager.recover();
@@ -857,6 +859,8 @@ pub fn run(cli_args: CliArgs) {
             commands::history::cancel_history_entry_transcription,
             commands::history::separate_history_entry_speakers,
             commands::history::set_history_entry_speaker_names,
+            commands::history::summarize_history_entry,
+            commands::history::cancel_history_entry_summary,
             commands::history::export_history_note,
             commands::history::transcribe_file,
             commands::meeting::start_meeting,

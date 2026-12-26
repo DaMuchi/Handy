@@ -38,12 +38,18 @@ static MIGRATIONS: &[M] = &[
 
 /// Nullable columns added outside [`MIGRATIONS`]; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source", "speakers"];
+const ADDED_COLUMNS: &[&str] = &[
+    "source_name",
+    "language",
+    "language_source",
+    "speakers",
+    "summary",
+];
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source, speakers";
+    language_source, speakers, summary";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -84,6 +90,8 @@ pub struct HistoryEntry {
     pub language_source: Option<LanguageSource>,
     /// The transcription split by speaker, when that was asked for.
     pub speakers: Option<SpeakerTranscript>,
+    /// A summary of the transcription, in Markdown.
+    pub summary: Option<String>,
 }
 
 pub struct HistoryManager {
@@ -278,6 +286,7 @@ impl HistoryManager {
             speakers: row
                 .get::<_, Option<String>>("speakers")?
                 .and_then(|json| serde_json::from_str(&json).ok()),
+            summary: row.get("summary")?,
         })
     }
 
@@ -311,6 +320,7 @@ impl HistoryManager {
             language,
             language_source,
             speakers: None,
+            summary: None,
         })?;
 
         self.cleanup_old_entries()?;
@@ -336,6 +346,7 @@ impl HistoryManager {
             language: None,
             language_source: None,
             speakers: None,
+            summary: None,
         })
     }
 
@@ -389,7 +400,8 @@ impl HistoryManager {
     }
 
     /// Update an existing history entry with new transcription results (used by retry).
-    /// `speakers` replaces the entry's split by speaker, or drops it.
+    /// `speakers` replaces the entry's split by speaker, or drops it. The
+    /// summary goes, since it was of the old text.
     pub fn update_transcription(
         &self,
         id: i64,
@@ -409,7 +421,8 @@ impl HistoryManager {
                  post_process_prompt = ?3,
                  language = ?4,
                  language_source = ?5,
-                 speakers = ?6
+                 speakers = ?6,
+                 summary = NULL
              WHERE id = ?7",
             params![
                 transcription_text,
@@ -440,6 +453,15 @@ impl HistoryManager {
         conn.execute(
             "UPDATE transcription_history SET speakers = ?1 WHERE id = ?2",
             params![serde_json::to_string(&speakers)?, id],
+        )?;
+        self.announce_update(&conn, id)
+    }
+
+    pub fn set_summary(&self, id: i64, summary: &str) -> Result<HistoryEntry> {
+        let conn = self.get_connection()?;
+        conn.execute(
+            "UPDATE transcription_history SET summary = ?1 WHERE id = ?2",
+            params![summary, id],
         )?;
         self.announce_update(&conn, id)
     }
@@ -784,7 +806,8 @@ mod tests {
                 source_name TEXT,
                 language TEXT,
                 language_source TEXT,
-                speakers TEXT
+                speakers TEXT,
+                summary TEXT
             );",
         )
         .expect("create transcription_history table");

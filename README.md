@@ -4,7 +4,8 @@
 > In History, _Record meeting_ records the microphone together with what the
 > computer plays (Windows only), and _Transcribe meeting_ takes an existing
 > recording. Both are split by who speaks, and the result can be saved as a
-> Markdown note with speaker names and times. On
+> Markdown note with speaker names and times. _Summarize_ has the
+> post-processing model, for example a local one in Ollama, write a summary. On
 > Windows it installs next to Handy as _Handy Besprechung_, with its own
 > settings and history, and it doesn't update itself. The _Windows Build_
 > workflow builds an unsigned installer.

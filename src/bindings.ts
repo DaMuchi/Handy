@@ -1019,6 +1019,24 @@ async setHistoryEntrySpeakerNames(id: number, names: string[]) : Promise<Result<
 }
 },
 /**
+ * Summarizes `transcript`, which is the entry as the user sees it, with the
+ * post-processing model. `None` if it was cancelled.
+ */
+async summarizeHistoryEntry(id: number, transcript: string, instructions: string, mergeInstructions: string) : Promise<Result<HistoryEntry | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("summarize_history_entry", { id, transcript, instructions, mergeInstructions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops the entry's summary; it keeps the one it had.
+ */
+async cancelHistoryEntrySummary(id: number) : Promise<void> {
+    await TAURI_INVOKE("cancel_history_entry_summary", { id });
+},
+/**
  * Asks where to save a Markdown note and writes it there. `false` if the
  * user closed the dialog.
  */
@@ -1292,7 +1310,11 @@ language_source: LanguageSource | null;
 /**
  * The transcription split by speaker, when that was asked for.
  */
-speakers: SpeakerTranscript | null }
+speakers: SpeakerTranscript | null; 
+/**
+ * A summary of the transcription, in Markdown.
+ */
+summary: string | null }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation

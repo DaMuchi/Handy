@@ -68,6 +68,13 @@ export const SpeakerNoteDialog: React.FC<SpeakerNoteDialogProps> = ({
           type: t("settings.history.noteType"),
           date,
           source,
+          summary: entry.summary
+            ? {
+                heading: t("settings.history.summary"),
+                text: entry.summary,
+                transcriptHeading: t("settings.history.transcript"),
+              }
+            : undefined,
           defaultName,
         },
       ),

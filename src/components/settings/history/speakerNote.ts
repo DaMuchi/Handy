@@ -47,10 +47,12 @@ export const toNote = (
     type: string;
     date: Date;
     source: string;
+    /** Goes above the transcript, each under its heading. */
+    summary?: { heading: string; text: string; transcriptHeading: string };
     defaultName: (number: number) => string;
   },
 ): string => {
-  const { title, type, date, source, defaultName } = options;
+  const { title, type, date, source, summary, defaultName } = options;
   const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((part) => String(part).padStart(2, "0"))
     .join("-");
@@ -69,6 +71,16 @@ export const toNote = (
     "",
     `# ${title}`,
     "",
+    ...(summary
+      ? [
+          `## ${summary.heading}`,
+          "",
+          summary.text,
+          "",
+          `## ${summary.transcriptHeading}`,
+          "",
+        ]
+      : []),
     turnsToMarkdown(transcript, defaultName),
     "",
   ].join("\n");

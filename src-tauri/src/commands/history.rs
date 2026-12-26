@@ -2,6 +2,7 @@ use crate::managers::{
     history::{HistoryEntry, HistoryManager, PaginatedHistory},
     transcription_jobs::TranscriptionJobManager,
 };
+use crate::summary::{Instructions, Summaries};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -53,9 +54,11 @@ pub async fn delete_history_entry(
     _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
     jobs: State<'_, Arc<TranscriptionJobManager>>,
+    summaries: State<'_, Arc<Summaries>>,
     id: i64,
 ) -> Result<(), String> {
     jobs.cancel(id);
+    summaries.cancel(id);
     history_manager
         .delete_entry(id)
         .await
@@ -98,6 +101,39 @@ pub async fn set_history_entry_speaker_names(
     history_manager
         .set_speaker_names(id, names)
         .map_err(|e| e.to_string())
+}
+
+/// Summarizes `transcript`, which is the entry as the user sees it, with the
+/// post-processing model. `None` if it was cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn summarize_history_entry(
+    app: AppHandle,
+    summaries: State<'_, Arc<Summaries>>,
+    id: i64,
+    transcript: String,
+    instructions: String,
+    merge_instructions: String,
+) -> Result<Option<HistoryEntry>, String> {
+    summaries
+        .summarize(
+            &app,
+            id,
+            transcript,
+            Instructions {
+                summarize: instructions,
+                merge: merge_instructions,
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Stops the entry's summary; it keeps the one it had.
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_history_entry_summary(summaries: State<'_, Arc<Summaries>>, id: i64) {
+    summaries.cancel(id);
 }
 
 /// Asks where to save a Markdown note and writes it there. `false` if the

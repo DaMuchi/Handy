@@ -237,7 +237,7 @@ impl ProviderClient {
 /// Whether the URL points at this machine. reqwest has no built-in proxy
 /// bypass for loopback, so a system proxy would otherwise capture requests to
 /// a local server.
-fn is_loopback(url: &str) -> bool {
+pub fn is_loopback(url: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -577,6 +577,77 @@ pub async fn send_chat_completion_with_schema(
     }
 
     Ok(choice.message.content)
+}
+
+/// The address of the Ollama server behind an OpenAI-compatible `/v1` base URL;
+/// `None` if something else answers there.
+pub async fn ollama_root(provider: &PostProcessProvider, api_key: &str) -> Option<String> {
+    let root = provider
+        .base_url
+        .trim_end_matches('/')
+        .strip_suffix("/v1")?
+        .to_string();
+    let response = create_client(provider, api_key)
+        .ok()?
+        .get(&format!("{root}/api/version"))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+    let version: Value = response.error_for_status().ok()?.json().await.ok()?;
+    version.get("version")?.as_str()?;
+    Some(root)
+}
+
+/// Sends one prompt through Ollama's own API, the only one that takes a
+/// context length.
+pub async fn send_ollama_chat(
+    provider: &PostProcessProvider,
+    api_key: &str,
+    root: &str,
+    model: &str,
+    prompt: String,
+    context_tokens: usize,
+) -> Result<String, String> {
+    let request = serde_json::json!({
+        "model": model,
+        "messages": [{ "role": "user", "content": prompt }],
+        "stream": false,
+        "think": false,
+        "options": { "num_ctx": context_tokens },
+    });
+    let response = create_client(provider, api_key)?
+        .post(&format!("{root}/api/chat"))
+        .json(&request)
+        .send()
+        .await
+        .map_err(|e| report_reqwest_error("HTTP request failed", &e))?;
+    let status = response.status();
+    if !status.is_success() {
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
+        return Err(format!(
+            "API request failed with status {}: {}",
+            status, error_text
+        ));
+    }
+    let answer: Value = response
+        .json()
+        .await
+        .map_err(|e| report_reqwest_error("Failed to parse API response", &e))?;
+    debug!(
+        "Ollama read {} tokens and wrote {} in a context of {}",
+        answer["prompt_eval_count"], answer["eval_count"], context_tokens
+    );
+    if answer["done_reason"] == "length" {
+        return Err("Response was truncated at the model's context length".to_string());
+    }
+    Ok(answer["message"]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string())
 }
 
 /// Send a single-prompt request to an Anthropic Messages API (`/messages`).

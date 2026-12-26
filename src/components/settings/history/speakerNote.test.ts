@@ -63,6 +63,35 @@ Ja.
 `,
 );
 
+assert.ok(
+  toNote(
+    { turns: [turn(1, 0, 1, "Hallo.")], names: [] },
+    {
+      title: "Sitzung",
+      type: "besprechung",
+      date: new Date(2026, 0, 5),
+      source: "a.m4a",
+      summary: {
+        heading: "Zusammenfassung",
+        text: "### Entscheide\n- Keine",
+        transcriptHeading: "Transkript",
+      },
+      defaultName,
+    },
+  ).endsWith(`# Sitzung
+
+## Zusammenfassung
+
+### Entscheide
+- Keine
+
+## Transkript
+
+**Speaker 1** \`00:00:00\`
+Hallo.
+`),
+);
+
 assert.equal(noteFileName('Sitzung #1: "Q4/Q1".'), "Sitzung 1 Q4 Q1.md");
 assert.equal(noteFileName("???"), "note.md");
 

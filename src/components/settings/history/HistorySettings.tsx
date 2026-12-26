@@ -15,6 +15,7 @@ import {
   FileDown,
   FolderOpen,
   RotateCcw,
+  Sparkles,
   Star,
   Trash2,
   Users,
@@ -37,9 +38,11 @@ import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { copyToClipboard } from "./clipboard";
+import { EntrySummary } from "./EntrySummary";
 import { MeetingRecorder } from "./MeetingRecorder";
 import { SpeakerNoteDialog } from "./SpeakerNoteDialog";
 import { formatTime, speakerName, turnsToMarkdown } from "./speakerNote";
+import { summarize, useSummariesStore } from "./summaries";
 import {
   pickAndTranscribeFiles,
   useFileReadsStore,
@@ -428,6 +431,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   useEffect(() => {
     if (!retrying) setCancelling(false);
   }, [retrying]);
+  const summarizing = useSummariesStore((state) =>
+    state.running.includes(entry.id),
+  );
   const hasTranscription = entry.transcription_text.trim().length > 0;
   const folded = hasTranscription && !retrying && !expanded;
 
@@ -526,6 +532,15 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               <Users width={16} height={16} />
             </IconButton>
           )}
+          {(entry.speakers || entry.source_name) && (
+            <IconButton
+              onClick={() => void summarize(entry)}
+              disabled={!hasTranscription || retrying || summarizing}
+              title={t("settings.history.summarize")}
+            >
+              <Sparkles width={16} height={16} />
+            </IconButton>
+          )}
           <IconButton
             onClick={onToggleSaved}
             active={entry.saved}
@@ -568,6 +583,24 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           </IconButton>
         </div>
       </div>
+
+      {summarizing && (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <p className="italic" style={TRANSCRIBE_PULSE}>
+            <TranscribePulseKeyframes />
+            {t("settings.history.summarizing")}
+          </p>
+          <IconButton
+            onClick={() => void commands.cancelHistoryEntrySummary(entry.id)}
+            title={t("settings.history.cancelSummary")}
+          >
+            <X width={16} height={16} />
+          </IconButton>
+        </div>
+      )}
+      {entry.summary && !summarizing && !retrying && (
+        <EntrySummary summary={entry.summary} />
+      )}
 
       <div className="flex flex-col items-start gap-1 pb-2">
         <p
